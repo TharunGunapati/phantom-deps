@@ -6,7 +6,7 @@
 
 AI coding assistants regularly recommend software packages that don't exist. Attackers can register those names on PyPI or npm, fill them with malware, and wait for the next developer to copy the AI's install command. This attack is called **slopsquatting**.
 
-Phantom Deps lets you paste code an AI wrote for you and checks every dependency live against PyPI and npm.
+Phantom Deps lets you paste code an AI wrote for you and checks every dependency live against PyPI and npm. [Watch the 50-second demo](assets/phantom-deps-demo.mp4).
 
 ![Phantom Deps flagging two made-up npm packages and a name npm has put on hold](assets/results.png)
 
