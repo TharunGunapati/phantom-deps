@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phantom Deps: catch the packages your AI made up</title>
+<meta name="description" content="AI coding assistants recommend software packages that don't exist, and attackers can register those names. Paste AI-written code and check every dependency against PyPI and npm before you install it.">
+<meta property="og:title" content="Phantom Deps: catch the packages your AI made up">
+<meta property="og:description" content="Paste AI-written code. Every dependency is checked live against PyPI and npm for names that don't exist, look-alikes and brand-new packages.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect x='3' y='3' width='26' height='26' rx='3' fill='none' stroke='%23B3261E' stroke-width='3' stroke-dasharray='4 3'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #E6ECEF;
+    --sheet: #F7F9FA;
+    --ink: #172A3A;
+    --ink-soft: #4A5D6C;
+    --rule: #A9BAC4;
+    --red: #B3261E;
+    --amber: #9A6200;
+    --green: #2F6B3F;
+    --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+    --sans: "Archivo", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink);
+    font: 400 17px/1.55 var(--sans); font-stretch: 100%;
+  }
+  a { color: inherit; text-underline-offset: 3px; }
+  a:hover { color: var(--red); }
+  :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+
+  /* masthead */
+  .mast { border-bottom: 2px solid var(--ink); }
+  .mast .wrap { display: flex; justify-content: space-between; align-items: baseline; padding-top: 14px; padding-bottom: 12px; gap: 16px; }
+  .brand { font-weight: 800; font-stretch: 75%; font-size: 22px; letter-spacing: .01em; text-decoration: none; }
+  .brand span { display: inline-block; border: 2px dashed var(--red); color: var(--red); padding: 0 6px; margin-right: 8px; transform: rotate(-3deg); }
+  .mast nav a { margin-left: 18px; font-size: 15px; }
+
+  /* hero */
+  .hero { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; padding: 56px 0 28px; align-items: start; }
+  h1 {
+    font-weight: 800; font-stretch: 68%; font-size: clamp(48px, 7.2vw, 96px);
+    line-height: .92; letter-spacing: -.01em; margin: 0 0 24px;
+  }
+  .lede { font-size: 19px; max-width: 34em; margin: 0 0 16px; }
+  .lede-small { color: var(--ink-soft); font-size: 15px; max-width: 36em; }
+
+  /* the inspection desk */
+  .desk { background: var(--sheet); border: 2px solid var(--ink); box-shadow: 8px 8px 0 var(--ink); }
+  .desk-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 12px 14px; border-bottom: 2px solid var(--ink); }
+  .desk-bar label { font-weight: 700; font-stretch: 80%; font-size: 18px; }
+  .samples { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 14px; color: var(--ink-soft); }
+  .samples button {
+    font: 600 13px var(--mono); background: none; color: var(--ink); border: 1px solid var(--rule);
+    padding: 4px 9px; cursor: pointer; border-radius: 2px;
+  }
+  .samples button[aria-pressed="true"] { border-color: var(--ink); background: var(--paper); }
+  textarea {
+    display: block; width: 100%; min-height: 270px; resize: vertical; border: 0; margin: 0; padding: 14px 16px;
+    white-space: pre; overflow-wrap: normal; overflow-x: auto;
+    font: 400 14px/1.6 var(--mono); color: var(--ink); tab-size: 4;
+    background: repeating-linear-gradient(var(--sheet), var(--sheet) 21.4px, #E3E9EC 21.4px, #E3E9EC 22.4px);
+    background-position: 0 14px; background-attachment: local;
+  }
+  .desk-foot { display: flex; gap: 14px; align-items: center; justify-content: space-between; padding: 12px 14px; border-top: 2px solid var(--ink); flex-wrap: wrap; }
+  .privacy { font-size: 13px; color: var(--ink-soft); margin: 0; max-width: 30em; }
+  #check {
+    font: 800 20px var(--sans); font-stretch: 80%; background: var(--ink); color: var(--sheet); border: 0;
+    padding: 11px 22px; cursor: pointer; border-radius: 2px;
+  }
+  #check:hover { background: var(--red); }
+  #check:disabled { opacity: .55; cursor: progress; }
+
+  /* results */
+  .results-area { padding: 8px 0 48px; }
+  #status { font-size: 18px; font-weight: 600; max-width: 52em; min-height: 1.5em; margin: 18px 0; }
+  #results { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 18px; }
+  .parcel { background: var(--sheet); border: 1.5px solid var(--ink); padding: 16px 18px 14px; position: relative; }
+  .parcel.v-phantom, .parcel.v-held { border-color: var(--red); border-width: 2px; }
+  .parcel-head { display: flex; flex-direction: column; gap: 10px; }
+  .parcel-head .stamp { align-self: flex-end; }
+  .pkg-name { font: 600 19px/1.25 var(--mono); overflow-wrap: anywhere; text-decoration: none; }
+  a.pkg-name { text-decoration: underline; text-decoration-color: var(--rule); }
+  .parcel-meta { margin: 3px 0 0; font-size: 14px; color: var(--ink-soft); }
+  .parcel-summary { margin: 6px 0 0; font-size: 14px; }
+  .stamp {
+    flex: none; font: 800 17px/1 var(--sans); font-stretch: 70%; padding: 7px 9px 6px;
+    border: 3px double currentColor; border-radius: 3px; transform: rotate(-7deg); white-space: nowrap;
+    margin: 2px 2px 0 0; animation: thunk .28s cubic-bezier(.3,1.6,.5,1) both;
+  }
+  .v-phantom .stamp, .v-held .stamp { color: var(--red); }
+  .v-suspicious .stamp, .v-check .stamp { color: var(--amber); }
+  .v-ok .stamp { color: var(--green); }
+  .v-error .stamp { color: var(--ink-soft); }
+  @keyframes thunk { from { transform: rotate(-7deg) scale(1.9); opacity: 0; } to { transform: rotate(-7deg) scale(1); opacity: 1; } }
+  .signals { list-style: none; margin: 12px 0 0; padding: 10px 0 0; border-top: 1px dashed var(--rule); font-size: 14.5px; }
+  .sig { padding-left: 20px; position: relative; margin: 4px 0; }
+  .sig::before { position: absolute; left: 0; font-weight: 800; }
+  .sig-bad::before { content: "✕"; color: var(--red); }
+  .sig-warn::before { content: "!"; color: var(--amber); left: 4px; }
+  .sig-good::before { content: "✓"; color: var(--green); }
+  .sig-info::before { content: "?"; color: var(--ink-soft); left: 2px; }
+
+  /* story */
+  section.band { border-top: 2px solid var(--ink); padding: 56px 0; }
+  h2 { font-weight: 800; font-stretch: 70%; font-size: clamp(34px, 4.6vw, 56px); line-height: 1; margin: 0 0 20px; max-width: 18em; }
+  h3 { font-weight: 750; font-stretch: 85%; font-size: 22px; margin: 0 0 8px; }
+  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 40px; }
+  .prose p { max-width: 36em; }
+  .src { font-size: 14px; color: var(--ink-soft); }
+
+  .field-wrap { position: relative; margin: 28px 0 12px; border: 2px solid var(--ink); background: var(--sheet); }
+  #field { display: block; width: 100%; height: 360px; }
+  .field-count { position: absolute; left: 18px; bottom: 12px; background: var(--sheet); padding: 6px 10px 4px; border: 1.5px solid var(--ink); }
+  .field-count strong { display: block; font: 800 44px/1 var(--sans); font-stretch: 70%; font-variant-numeric: tabular-nums; }
+  .field-count span { font-size: 14px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 14.5px; margin: 0; padding: 0; list-style: none; }
+  .legend i { display: inline-block; width: 12px; height: 12px; margin-right: 7px; vertical-align: -1px; }
+
+  .figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0; border-top: 1.5px solid var(--ink); margin-top: 36px; }
+  .figure { padding: 18px 20px 18px 0; border-bottom: 1.5px solid var(--rule); }
+  .figure b { display: block; font: 800 40px/1 var(--sans); font-stretch: 72%; margin-bottom: 6px; }
+  .figure p { margin: 0; font-size: 15.5px; max-width: 22em; }
+
+  ol.chain { list-style: none; counter-reset: step; padding: 0; margin: 8px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0; }
+  ol.chain li { counter-increment: step; padding: 18px 22px 18px 0; border-top: 3px solid var(--ink); }
+  ol.chain li::before { content: counter(step); display: block; font: 800 46px/1 var(--sans); font-stretch: 65%; color: var(--red); margin-bottom: 8px; }
+  ol.chain li p { margin: 0; font-size: 15.5px; max-width: 22em; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 15px; margin: 10px 0 8px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 8px 10px 8px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  th { font-weight: 700; border-bottom: 2px solid var(--ink); }
+  td.num, th.num { text-align: right; padding-right: 0; padding-left: 10px; }
+  .checklist { padding-left: 1.2em; }
+  .checklist li { margin: 6px 0; max-width: 34em; }
+
+  footer { border-top: 2px solid var(--ink); padding: 32px 0 48px; font-size: 14.5px; }
+  footer ol { padding-left: 1.2em; }
+  footer li { margin: 5px 0; max-width: 60em; }
+
+  @media (max-width: 860px) {
+    .hero { grid-template-columns: 1fr; gap: 28px; padding-top: 32px; }
+    .desk { box-shadow: 5px 5px 0 var(--ink); }
+    #results { grid-template-columns: 1fr; }
+    #field { height: 280px; }
+    .mast nav { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { .stamp { animation: none; } }
+</style>
+</head>
+<body>
+<header class="mast">
+  <div class="wrap">
+    <a class="brand" href="#top"><span>Phantom</span>Deps</a>
+    <nav aria-label="Sections">
+      <a href="#research">The research</a>
+      <a href="#attack">How the attack works</a>
+      <a href="#fixes">What fixes it</a>
+      <a href="https://github.com/TharunGunapati/phantom-deps">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <div class="wrap">
+    <div class="hero">
+      <div>
+        <h1>Did your AI just invent a package?</h1>
+        <p class="lede">AI coding assistants regularly recommend software packages that don't exist. Attackers can register those names and fill them with malware, then wait for the next developer to install them.</p>
+        <p class="lede">Paste code an AI wrote for you. Every dependency is checked live against PyPI and npm before you install anything.</p>
+        <p class="lede-small">It finds names that don't exist, look-alikes of popular packages, brand-new packages with no history, and names npm has put on hold.</p>
+      </div>
+
+      <div class="desk">
+        <div class="desk-bar">
+          <label for="code">Code from your AI</label>
+          <div class="samples" role="group" aria-label="Examples">
+            Try:
+            <button type="button" data-sample="python" aria-pressed="true">Python script</button>
+            <button type="button" data-sample="node" aria-pressed="false">Node app</button>
+            <button type="button" data-sample="requirements" aria-pressed="false">requirements.txt</button>
+          </div>
+        </div>
+        <textarea id="code" spellcheck="false" autocomplete="off" wrap="off" aria-describedby="privacy"></textarea>
+        <div class="desk-foot">
+          <p class="privacy" id="privacy">Your code stays in your browser. Only package names are sent, straight to the PyPI and npm registries.</p>
+          <button id="check" type="button">Check packages</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="results-area">
+      <p id="status" role="status" aria-live="polite">Press "Check packages" to inspect the example, or paste your own code. Works with Python and JavaScript imports, pip and npm install lines, requirements.txt and package.json.</p>
+      <ul id="results" aria-label="Results"></ul>
+    </div>
+  </div>
+
+  <section class="band" id="research">
+    <div class="wrap">
+      <h2>One in five recommended packages didn't exist</h2>
+      <div class="cols prose">
+        <div>
+          <p>In 2024, researchers from the University of Texas at San Antonio, Virginia Tech and the University of Oklahoma asked 16 code-writing AI models to write 576,000 Python and JavaScript programs. Of the 2.23 million packages those programs relied on, 19.7% did not exist. That added up to 205,474 different made-up names.<sup><a href="#s1">1</a></sup></p>
+          <p>The models didn't just make mistakes at random. When the researchers asked the same questions ten more times, 43% of the made-up names came back every single time. A name that keeps coming back is a name an attacker can predict, register and wait on.<sup><a href="#s1">1</a></sup></p>
+        </div>
+        <div>
+          <p>Newer models are better, but not fixed. A 2026 re-run of the same method on five frontier models found rates between 4.62% and 6.10%. 127 made-up names were produced by all five models, and 53 of them were still free for anyone to register: 41 on PyPI and 12 on npm.<sup><a href="#s2">2</a></sup></p>
+          <p>Most of the made-up names aren't typos. Only 13.4% were one or two letters away from a real package. Nearly half were six or more letters away: plausible, brand-new names that no typo checker would catch.<sup><a href="#s1">1</a></sup></p>
+        </div>
+      </div>
+
+      <div class="field-wrap">
+        <canvas id="field" role="img" aria-label="205,474 dots, one for each made-up package name found in the 2024 study. 43 percent are red, 18 percent grey and 39 percent pale."></canvas>
+        <div class="field-count"><strong id="field-count">205,474</strong><span>made-up package names, one dot each</span></div>
+      </div>
+      <ul class="legend">
+        <li><i style="background:#B3261E"></i>43% came back in all 10 repeat runs</li>
+        <li><i style="background:#60707E"></i>18% came back some of the time</li>
+        <li><i style="background:#9FB1BC"></i>39% never came back</li>
+      </ul>
+      <p class="src">Shares come from the study's repeat test of 500 prompts, applied here to every name to show the scale.</p>
+
+      <div class="figures">
+        <div class="figure"><b>5.2% vs 21.7%</b><p>Average rate for commercial models compared with open-source models in the 2024 study.<sup><a href="#s1">1</a></sup></p></div>
+        <div class="figure"><b>81%</b><p>Of the made-up names came from only one model, so checking against another AI isn't a reliable test.<sup><a href="#s1">1</a></sup></p></div>
+        <div class="figure"><b>31.8%</b><p>GPT-3.5's rate at its highest temperature setting. More "creative" settings invent more packages.<sup><a href="#s1">1</a></sup></p></div>
+        <div class="figure"><b>Over 75%</b><p>How often the better models could spot their own made-up names when asked to double-check.<sup><a href="#s1">1</a></sup></p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" id="attack">
+    <div class="wrap">
+      <h2>How a made-up name becomes an attack</h2>
+      <p class="prose" style="max-width:40em">The security community calls this <em>slopsquatting</em>, a name coined by Seth Larson of the Python Software Foundation because it works like typosquatting.<sup><a href="#s3">3</a></sup> The steps:</p>
+      <ol class="chain">
+        <li><h3>The AI invents a name</h3><p>You ask for code. The answer imports a package that sounds right, such as <code>flask_jwt_guard</code>, but nobody ever published it.</p></li>
+        <li><h3>The name keeps coming back</h3><p>Other people ask similar questions and get the same made-up name, because the model repeats itself.</p></li>
+        <li><h3>An attacker registers it</h3><p>Anyone can publish a package under a free name on PyPI or npm. The attacker publishes one that runs malware when it's installed.</p></li>
+        <li><h3>Someone installs it</h3><p>The next developer copies the AI's install command. The package exists now, so nothing looks wrong, and the malware runs on their machine.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="band" id="fixes">
+    <div class="wrap">
+      <h2>What fixes it, according to the research</h2>
+      <div class="cols">
+        <div class="prose">
+          <h3>Inside the model</h3>
+          <p>The 2024 study tested ways to make models invent fewer packages. Rates below are for two open-source models, DeepSeek and CodeLlama.<sup><a href="#s1">1</a></sup></p>
+          <table>
+            <thead><tr><th>Approach</th><th class="num">DeepSeek</th><th class="num">CodeLlama</th></tr></thead>
+            <tbody>
+              <tr><td>No fix</td><td class="num">16.14%</td><td class="num">26.28%</td></tr>
+              <tr><td>Give the model a list of real packages (RAG)</td><td class="num">12.24%</td><td class="num">13.40%</td></tr>
+              <tr><td>Ask the model to check its own answer</td><td class="num">13.04%</td><td class="num">25.51%</td></tr>
+              <tr><td>Retrain on code that uses real packages</td><td class="num">2.66%</td><td class="num">10.27%</td></tr>
+              <tr><td>All three together</td><td class="num">2.40%</td><td class="num">9.32%</td></tr>
+            </tbody>
+          </table>
+          <p>Retraining worked best but had a cost: DeepSeek's score for writing correct code fell from 51.4% to 25.3%. Changing how the model picks words (top-k, top-p, min-p) didn't help at all. The authors call it an open problem.<sup><a href="#s1">1</a></sup></p>
+        </div>
+        <div class="prose">
+          <h3>On your side, before you install</h3>
+          <p>Since no model is free of the problem, the practical fix is to check every package an AI suggests before it reaches your machine. Socket's advice is to treat a dependency from AI-written code as unverified until you've confirmed its name, publisher, history and fit with your project, and to review it as carefully as code from a stranger.<sup><a href="#s2">2</a></sup></p>
+          <p>The study adds a warning: just checking that a name exists isn't enough, because an attacker may already have registered it.<sup><a href="#s1">1</a></sup> That's why this tool also looks at history.</p>
+          <ul class="checklist">
+            <li><b>Does it exist?</b> If not, the AI made it up. Don't install it, and don't publish it yourself "to be safe".</li>
+            <li><b>Is it on hold?</b> npm takes over some names, often after removing malware. They hold no code.</li>
+            <li><b>Is it a look-alike?</b> One or two letters off a popular package is a classic trick.</li>
+            <li><b>Does it have a history?</b> Brand-new, one release, no source link and almost no downloads all mean: read it first.</li>
+          </ul>
+          <p class="src">A clean result means a package passed these checks, not that it's safe. Lockfiles and pinned versions stop later changes, but they don't make an unfamiliar package safe the first time.<sup><a href="#s2">2</a></sup></p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <h3>Sources</h3>
+    <ol>
+      <li id="s1">Spracklen, Wijewickrama, Sakib, Maiti, Viswanath and Jadliwala. <a href="https://arxiv.org/abs/2406.10279">We Have a Package for You! A Comprehensive Analysis of Package Hallucinations by Code Generating LLMs</a>. USENIX Security 2025 (arXiv:2406.10279).</li>
+      <li id="s2">Sarah Gooding, Socket. <a href="https://socket.dev/blog/slopsquatting-targets-across-frontier-llms">New Study Identifies 53 Slopsquatting Targets Across 5 Frontier LLMs</a>, July 2026, on Aleksandr Churilov's preprint "The Range Shrinks, the Threat Remains" (not peer reviewed).</li>
+      <li id="s3">CSO Online. <a href="https://www.csoonline.com/article/3961304/ai-hallucinations-lead-to-new-cyber-threat-slopsquatting.html">AI hallucinations lead to a new cyber threat: slopsquatting</a>.</li>
+    </ol>
+    <p>Phantom Deps is open source under the MIT licence: <a href="https://github.com/TharunGunapati/phantom-deps">github.com/TharunGunapati/phantom-deps</a>. Made by <a href="https://github.com/TharunGunapati">Tharun Kumar Gunapati</a>. Popular-package lists from <a href="https://github.com/hugovk/top-pypi-packages">hugovk/top-pypi-packages</a> and the npm registry.</p>
+  </div>
+</footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>
